@@ -1,0 +1,54 @@
+import express, { Request, Response, NextFunction } from "express";
+import morgan from "morgan";
+import logger from "./config/logger";
+import { responseHelper } from "./utils/responseHelper";
+
+const app = express();
+
+app.use(
+  morgan("dev", {
+    stream: {
+      write: (message: string) => logger.info(message.trim()),
+    },
+  })
+);
+
+// Example: Log all incoming requests (optional, for custom logging)
+app.use((req: Request, res: Response, next: NextFunction) => {
+  logger.debug(
+    { method: req.method, url: req.url, ip: req.ip },
+    "Incoming request"
+  );
+  next();
+});
+
+// Redirect base URL '/' to '/health-check'
+app.get("/", (req: Request, res: Response) => {
+  return res.redirect("/health-check");
+});
+app.get("/health-check", async (req: Request, res: Response) => {
+  const healthData = {
+    status: "ok",
+    uptime: process.uptime(),
+    timestamp: new Date().toISOString(),
+  };
+  return responseHelper.info(res, "Server is healthy", healthData);
+});
+
+// Error logging middleware (should be after all routes)
+app.use((err: any, req: Request, res: Response, next: NextFunction) => {
+  logger.error(
+    {
+      message: err.message,
+      stack: err.stack,
+      method: req.method,
+      url: req.url,
+      ip: req.ip,
+    },
+    "Unhandled error"
+  );
+  responseHelper.serverError(res, "Internal server error");
+  return;
+});
+
+export default app;
