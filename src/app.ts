@@ -2,9 +2,20 @@ import express, { Request, Response, NextFunction } from "express";
 import morgan from "morgan";
 import logger from "./config/logger";
 import { responseHelper } from "./utils/responseHelper";
+import authRouter from "./modules/auth/routes/auth.routes";
+import cors from "cors";
+import cookieParser from "cookie-parser";
+import { corsOption } from "./config/corsOptions";
 
 const app = express();
 
+app.use(cors(corsOption));
+app.use(express.json());
+
+// Use cookie-parser for secure cookie handling
+app.use(cookieParser(process.env.COOKIE_SECRET));
+// parse URL-encoded body if needed
+app.use(express.urlencoded({ extended: true }));
 app.use(
   morgan("dev", {
     stream: {
@@ -34,6 +45,9 @@ app.get("/health-check", async (req: Request, res: Response) => {
   };
   return responseHelper.info(res, "Server is healthy", healthData);
 });
+
+// Auth Routes (tokens will be set as secure HTTP-only cookies in controllers)
+app.use("/api/v1/auth", authRouter);
 
 // Error logging middleware (should be after all routes)
 app.use((err: any, req: Request, res: Response, next: NextFunction) => {

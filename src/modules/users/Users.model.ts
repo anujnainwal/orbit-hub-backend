@@ -13,6 +13,8 @@ export interface IUser extends Document {
   providerId?: string; // social login ID
   profilePicture?: string;
   isVerified: boolean;
+  resetPasswordToken?: String;
+  resetPasswordTokenExpire?: Date;
 
   comparePassword(password: string): Promise<boolean>;
 }
@@ -32,6 +34,8 @@ const userSchema: Schema<IUser> = new Schema(
     providerId: { type: String, default: null },
     profilePicture: { type: String, default: null },
     isVerified: { type: Boolean, default: false },
+    resetPasswordToken: String,
+    resetPasswordTokenExpire: Date,
   },
   { timestamps: true }
 );

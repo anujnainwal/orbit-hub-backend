@@ -3,7 +3,7 @@ dotenv.config();
 import jwt, { SignOptions } from "jsonwebtoken";
 
 export interface JwtPayload {
-  userId: string;
+  userId: string | null | any;
   email?: string;
   role?: string;
 }
