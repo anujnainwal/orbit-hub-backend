@@ -3,7 +3,14 @@ import mongoose, { Schema, Document, Model } from "mongoose";
 export interface IAuth extends Document {
   userId: mongoose.Types.ObjectId;
   deviceId?: string;
-  deviceType: "web" | "mobile" | "tablet" | "desktop" | "ios" | "android";
+  deviceType:
+    | "local"
+    | "web"
+    | "mobile"
+    | "tablet"
+    | "desktop"
+    | "ios"
+    | "android";
   refreshToken: string;
   userAgent?: string;
   ipAddress?: string;
@@ -33,12 +40,12 @@ const authSchema: Schema<IAuth> = new Schema(
     },
     deviceType: {
       type: String,
-      enum: ["web", "mobile", "tablet", "desktop", "ios", "android"],
-      default: "web",
+      enum: ["web", "mobile", "tablet", "desktop", "ios", "android", "local"],
+      default: "local",
     },
     refreshToken: {
       type: String,
-      required: true,
+      default: null,
     },
     userAgent: {
       type: String,
@@ -74,6 +81,8 @@ const authSchema: Schema<IAuth> = new Schema(
 
 // Index for fast lookup by userId & deviceId
 authSchema.index({ userId: 1, deviceId: 1 });
+// Index for fast lookup by userId + userAgent + deviceType (used when reusing sessions)
+authSchema.index({ userId: 1, userAgent: 1, deviceType: 1 });
 
 // Methods
 

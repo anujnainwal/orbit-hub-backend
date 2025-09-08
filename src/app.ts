@@ -3,6 +3,8 @@ import morgan from "morgan";
 import logger from "./config/logger";
 import { responseHelper } from "./utils/responseHelper";
 import authRouter from "./modules/auth/routes/auth.routes";
+import usersRouter from "./modules/users/routes/users.routes";
+import todosRouter from "./modules/todos/routes/todo.routes";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import { corsOption } from "./config/corsOptions";
@@ -48,6 +50,16 @@ app.get("/health-check", async (req: Request, res: Response) => {
 
 // Auth Routes (tokens will be set as secure HTTP-only cookies in controllers)
 app.use("/api/v1/auth", authRouter);
+// Users Routes
+app.use("/api/v1/users", usersRouter);
+// Todos
+app.use("/api/v1/todos", todosRouter);
+
+// 404 not found - register a catch-all handler without a string path
+// to avoid path-to-regexp parsing issues (some versions treat '/*' as an invalid token).
+app.use((req: Request, res: Response) => {
+  return responseHelper.notFound(res, "Route not found");
+});
 
 // Error logging middleware (should be after all routes)
 app.use((err: any, req: Request, res: Response, next: NextFunction) => {

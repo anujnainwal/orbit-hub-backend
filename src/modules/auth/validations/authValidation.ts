@@ -6,10 +6,11 @@ export const registerSchema = z.object({
   email: z.string().email("Invalid email address"),
   password: z.string().min(6, "Password must be at least 6 characters"),
   role: z.enum(["user", "technician"]).optional(),
-  deviceId: z.string().uuid().optional(),
+  deviceId: z.string().optional(),
   deviceType: z.enum(["ios", "android", "web"]).optional(),
   fcmToken: z.string().optional(),
   userAgent: z.string().optional(),
+  timezone: z.string().optional(),
   ipAddress: z
     .string()
     .regex(
@@ -27,6 +28,7 @@ export const loginSchema = z.object({
   deviceType: z.enum(["ios", "android", "web"]).optional(),
   fcmToken: z.string().optional(),
   userAgent: z.string().optional(),
+  timezone: z.string().optional(),
   ipAddress: z
     .string()
     .regex(
