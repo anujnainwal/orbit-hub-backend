@@ -1,11 +1,11 @@
 import dotenv from "dotenv";
 import app from "./app";
 import { connectToDB } from "./config/connectToDB";
-import emailService from "./services/third-party/email/nodemailer.service";
-import {
-  welcomeTemplate,
-  buildTemplatePayload,
-} from "./services/third-party/email/templates";
+import socket from "socket.io";
+import { createServer } from "http";
+import jwt from "jsonwebtoken";
+import ChatRoomModel from "./modules/chats/models/ChatRoom.model";
+import ChatMessageModel from "./modules/chats/models/ChatMessage.model";
 
 dotenv.config();
 
@@ -13,35 +13,186 @@ const PORT = process.env.PORT || 8080;
 const HOST = process.env.HOST || "0.0.0.0";
 const ENV = process.env.NODE_ENV || "development";
 
+const httpServer = createServer(app);
+
 connectToDB();
 
-app.listen(PORT, () => {
+//socket implementation
+const io = new socket.Server(httpServer, {
+  cors: {
+    origin: "*",
+    credentials: true,
+    methods: ["GET", "POST"],
+  },
+  pingTimeout: 60000,
+  pingInterval: 25000,
+  transports: ["websocket", "polling"],
+  allowEIO3: true, // Enable compatibility with Socket.IO v2 clients
+});
+
+// authentication middleware for socket.io
+io.use((sock, next) => {
+  try {
+    const rawToken =
+      sock.handshake.auth?.token || sock.handshake.headers?.token;
+
+    if (!rawToken || typeof rawToken !== "string") {
+      return next(new Error("Authentication error: token required"));
+    }
+
+    // support "Bearer <token>" or raw token
+    const token = rawToken.startsWith("Bearer ")
+      ? rawToken.split(" ")[1]
+      : rawToken;
+
+    if (!token) {
+      return next(new Error("Authentication error: token required"));
+    }
+
+    // verify token and attach decoded payload to socket.data.user
+    jwt.verify(token, process.env.JWT_SECRET as string, (err, decoded) => {
+      if (err) {
+        console.log("Socket auth verification failed:", err);
+        return next(new Error("Authentication error: invalid token"));
+      }
+
+      // attach decoded data for later use in event handlers
+      try {
+        sock.data = sock.data || {};
+        (sock.data as any).user = decoded;
+      } catch (e) {
+        // non-fatal, continue
+      }
+
+      return next();
+    });
+  } catch (error) {
+    console.log("Error in socket auth middleware ->", error);
+    return next(new Error("Authentication error"));
+  }
+});
+io.on("connection", (socket) => {
+  console.log("🟢 New client connected:", socket.id);
+  let userInfo = socket?.data?.user ?? null;
+  console.log(userInfo);
+
+  socket.on("joinRoom", async (data) => {
+    const roomId = data.roomId;
+    console.log("📥 Incoming Room id:", roomId);
+
+    if (!roomId) {
+      socket.emit("errorEvent", {
+        type: "joinRoom",
+        message: "Room Id is required.",
+      });
+      return;
+    }
+
+    try {
+      const RoomDetails = await ChatRoomModel.findById(roomId).populate(
+        "members",
+        "username avatar email"
+      );
+
+      if (!RoomDetails) {
+        console.log("❌ Room not found:", roomId);
+        socket.emit("errorEvent", {
+          type: "joinRoom",
+          message: "Room not found.",
+        });
+        return;
+      }
+
+      socket.join(roomId);
+      console.log(
+        `👥 User ${socket?.data?.user?.userId} joined room: ${roomId}`
+      );
+
+      // ✅ send success only to the joining user
+      socket.emit("joinRoomSuccess", {
+        roomId,
+        roomName: RoomDetails.name,
+        members: RoomDetails.members,
+      });
+
+      // ✅ notify other members (NOT self)
+      socket.to(roomId).emit("userJoined", {
+        userId: socket?.data?.user?.userId,
+        message: `User ${socket?.data?.user?.userId} joined the room.`,
+      });
+
+      // ✅ broadcast updated member list (everyone in room)
+      io.to(roomId).emit("roomMembers", RoomDetails.members);
+    } catch (err: any) {
+      console.error("🔥 joinRoom error:", err.message);
+      socket.emit("errorEvent", {
+        type: "joinRoom",
+        message: "Failed to join room.",
+      });
+    }
+  });
+
+  socket.on("sendMessage", async (data) => {
+    try {
+      const { roomId, message, messageType } = data;
+      const senderId = socket?.data?.user?.userId;
+
+      if (!roomId || !message) {
+        socket.emit("errorEvent", {
+          type: "sendMessage",
+          message: "roomId and message are required.",
+        });
+        return;
+      }
+
+      console.log("📥 Incoming Message:", message, "from:", senderId);
+
+      // Save new message
+      const newMessage = await ChatMessageModel.create({
+        roomId,
+        sender: senderId,
+        message,
+        messageType,
+        createdAt: new Date(),
+      });
+
+      // ✅ Fetch latest messages for the room (only sender)
+      const messageList = await ChatMessageModel.find({ roomId })
+        .sort({ createdAt: 1 })
+        .populate("sender", "username avatar");
+
+      // send updated message list only to sender
+      socket.emit("messageListUpdated", {
+        roomId,
+        messages: messageList,
+      });
+
+      // ✅ notify other members with just the new message
+      socket.to(roomId).emit("receiveMessage", {
+        _id: newMessage._id,
+        roomId,
+        senderId,
+        message,
+        messageType,
+        createdAt: newMessage.createdAt,
+      });
+    } catch (err: any) {
+      console.error("🔥 sendMessage error:", err.message);
+      socket.emit("errorEvent", {
+        type: "sendMessage",
+        message: "Failed to send message.",
+      });
+    }
+  });
+
+  socket.on("disconnect", () => {
+    console.log("🔴 Client disconnected:", socket.id);
+  });
+});
+
+httpServer.listen(PORT, () => {
   const serverUrl = `http://localhost:${PORT}`;
   const healthUrl = `${serverUrl}/health-check`;
-
-  // console.log("===========================================");
-  // // Send startup test email when EMAIL_TEST_TO is set and not in production
-  // const emailTestTo = process.env.EMAIL_TEST_TO;
-  // const skipEmailTest = process.env.NODE_ENV === "production";
-
-  // if (emailTestTo && !skipEmailTest) {
-  //   (async () => {
-  //     try {
-  //       const tpl = welcomeTemplate({
-  //         name: "Dev",
-  //         actionUrl: process.env.CLIENT_URL,
-  //       });
-  //       const payload = buildTemplatePayload(tpl);
-  //       const result = await emailService.sendMail({
-  //         to: emailTestTo,
-  //         ...payload,
-  //       });
-  //       console.info("Startup test email sent:", result?.messageId || result);
-  //     } catch (err) {
-  //       console.error("Startup test email failed:", err);
-  //     }
-  //   })();
-  // }
   console.log("🚀 Server Started Successfully!");
   console.log("📅 Boot Time:", new Date().toLocaleString());
   console.log("🌍 Environment:", ENV);

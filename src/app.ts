@@ -5,6 +5,7 @@ import { responseHelper } from "./utils/responseHelper";
 import authRouter from "./modules/auth/routes/auth.routes";
 import usersRouter from "./modules/users/routes/users.routes";
 import todosRouter from "./modules/todos/routes/todo.routes";
+import chatsRouter from "./modules/chats/routes/chat.routes";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import { corsOption } from "./config/corsOptions";
@@ -54,6 +55,8 @@ app.use("/api/v1/auth", authRouter);
 app.use("/api/v1/users", usersRouter);
 // Todos
 app.use("/api/v1/todos", todosRouter);
+// Chats
+app.use("/api/v1/chats", chatsRouter);
 
 // 404 not found - register a catch-all handler without a string path
 // to avoid path-to-regexp parsing issues (some versions treat '/*' as an invalid token).
